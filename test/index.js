@@ -6,7 +6,11 @@ const { inspect } = require('node:util')
 const { once } = require('node:events')
 const http = require('node:http')
 
-const viewer = require('../src')
+const { RequestFilteringHttpAgent } = require('request-filtering-agent')
+
+const publicViewer = require('../src')
+
+const viewer = publicViewer.createViewer({ agent: {} })
 
 const REQUEST_TIMEOUT = 10_000
 
@@ -136,4 +140,71 @@ test('the url query cannot set request options', async t => {
 
   assert.equal(error.code, 'ERR_INVALID_URL')
   assert.equal(requests.length, 0)
+})
+
+const PRIVATE_HOSTS = ['127.0.0.1', '[::1]', '[::ffff:127.0.0.1]', 'localhost']
+
+const countConnections = async t => {
+  const connections = []
+  const server = http.createServer((req, res) => res.end(JSON.stringify(report)))
+  server.on('connection', socket => connections.push(socket))
+  server.listen(0)
+  await once(server, 'listening')
+  t.after(() => {
+    server.closeAllConnections()
+    server.close()
+  })
+  return { connections, port: server.address().port }
+}
+
+const render = (handler, url) => {
+  const req = { url: `/?${new URLSearchParams({ url })}`, headers: {} }
+  return handler(req, new http.ServerResponse(req))
+}
+
+for (const host of PRIVATE_HOSTS) {
+  test(`a report at ${host} is refused without connecting`, async t => {
+    const { connections, port } = await countConnections(t)
+
+    await render(viewer, `http://${host}:${port}`)
+    assert.equal(connections.length, 1)
+
+    await assert.rejects(render(publicViewer, `http://${host}:${port}`), {
+      name: 'RequestError'
+    })
+    assert.equal(connections.length, 1)
+  })
+}
+
+test('an https report at a private address is refused without connecting', async t => {
+  const { connections, port } = await countConnections(t)
+  const url = `https://127.0.0.1:${port}`
+
+  await assert.rejects(render(viewer, url))
+  const connectionsWithoutGuard = connections.length
+  assert.ok(connectionsWithoutGuard > 0)
+
+  await assert.rejects(render(publicViewer, url), { name: 'RequestError' })
+  assert.equal(connections.length, connectionsWithoutGuard)
+})
+
+test('a redirect to a private address is refused without connecting', async t => {
+  const { connections, port } = await countConnections(t)
+  const redirect = await listen(t, (req, res) => {
+    res.writeHead(302, { location: `http://[::1]:${port}` })
+    res.end()
+  })
+  const onlyRedirectAllowed = publicViewer.createViewer({
+    agent: {
+      http: new RequestFilteringHttpAgent({ allowIPAddressList: ['127.0.0.1'] })
+    }
+  })
+
+  await render(viewer, redirect)
+  assert.equal(connections.length, 1)
+
+  await assert.rejects(render(onlyRedirectAllowed, redirect), {
+    name: 'RequestError'
+  })
+  assert.equal(connections.length, 1)
 })
