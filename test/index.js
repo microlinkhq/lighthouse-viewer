@@ -12,16 +12,22 @@ const listen = async (t, handler) => {
   const server = http.createServer(handler)
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
-  t.after(() => server.close())
+  t.after(() => {
+    server.closeAllConnections()
+    server.close()
+  })
   return `http://127.0.0.1:${server.address().port}`
 }
+
+const REQUEST_TIMEOUT = 10_000
 
 const report = { lighthouseVersion: '13.9.0', finalUrl: 'https://example.com' }
 
 const view = async (t, reportUrl, headers) => {
   const url = await listen(t, viewer)
   const res = await fetch(`${url}/?${new URLSearchParams({ url: reportUrl })}`, {
-    headers
+    headers,
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT)
   })
   return { status: res.status, html: await res.text() }
 }
@@ -108,6 +114,7 @@ for (const [title, name, code, message, options = {}] of failures) {
     assert.equal(error.code, code)
     assert.match(error.message, message)
     assert.ok(error.stack.startsWith(`${name}: ${error.message}\n`))
+    assert.match(error.stack, /got[\\/]dist[\\/]source/)
     assert.equal(inspect(error, { depth: Infinity }).includes('secret'), false)
   })
 }
