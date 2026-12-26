@@ -8,6 +8,8 @@ const http = require('node:http')
 
 const viewer = require('../src')
 
+const REQUEST_TIMEOUT = 10_000
+
 const listen = async (t, handler) => {
   const server = http.createServer(handler)
   server.listen(0, '127.0.0.1')
@@ -18,8 +20,6 @@ const listen = async (t, handler) => {
   })
   return `http://127.0.0.1:${server.address().port}`
 }
-
-const REQUEST_TIMEOUT = 10_000
 
 const report = { lighthouseVersion: '13.9.0', finalUrl: 'https://example.com' }
 
