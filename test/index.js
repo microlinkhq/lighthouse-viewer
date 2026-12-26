@@ -80,46 +80,47 @@ const fail = query => {
 }
 
 const failures = [
-  ['a non 2xx response', 'HTTPError', 'ERR_NON_2XX_3XX_RESPONSE', /code 404/],
   [
-    'a body that is not JSON',
+    'a non 2xx response',
+    'HTTPError',
+    'ERR_NON_2XX_3XX_RESPONSE',
+    { statusCode: 404 }
+  ],
+  [
+    'a body that echoes the key',
     'ParseError',
     'ERR_BODY_PARSE_FAILURE',
-    /not valid JSON/,
-    { body: 'not json' }
+    { statusCode: 200, body: 'secret' }
   ],
   [
     'a URL without protocol',
     'RequestError',
     'ERR_INVALID_URL',
-    /Invalid URL/,
     { reportUrl: 'example.com' }
   ],
   [
     'an unsupported protocol',
     'RequestError',
     'ERR_UNSUPPORTED_PROTOCOL',
-    /Unsupported protocol/,
     { reportUrl: 'ftp://x' }
   ]
 ]
 
-for (const [title, name, code, message, options = {}] of failures) {
+for (const [title, name, code, { statusCode, body, reportUrl }] of failures) {
   test(`${title} does not expose the API key`, async t => {
     const upstream = await listen(t, (req, res) => {
-      res.statusCode = options.body ? 200 : 404
-      res.end(options.body || '{}')
+      res.statusCode = statusCode
+      res.end(body)
     })
 
     const error = await fail(
-      new URLSearchParams({ url: options.reportUrl || upstream })
+      new URLSearchParams({ url: reportUrl || upstream })
     )
 
     assert.equal(error.name, name)
     assert.equal(error.code, code)
-    assert.match(error.message, message)
-    assert.ok(error.stack.startsWith(`${name}: ${error.message}\n`))
-    assert.match(error.stack, /got[\\/]dist[\\/]source/)
+    assert.equal(error.statusCode, statusCode)
+    assert.equal(error.message, `Report request failed: ${code}`)
     assert.equal(inspect(error, { depth: Infinity }).includes('secret'), false)
   })
 }

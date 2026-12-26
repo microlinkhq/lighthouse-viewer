@@ -26,8 +26,12 @@ const fs = require('fs')
   })
 })()
 
-const rethrowWithoutRequest = ({ name, message, code, stack }) => {
-  throw Object.assign(new Error(message), { name, code, stack })
+const rethrowWithoutRequest = ({ name, code, response }) => {
+  throw Object.assign(new Error(`Report request failed: ${code}`), {
+    name,
+    code,
+    statusCode: response?.statusCode
+  })
 }
 
 const generateReport = (...args) =>
