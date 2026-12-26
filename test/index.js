@@ -66,7 +66,7 @@ test('renders a plain report without an API key', async t => {
   assert.equal('x-api-key' in requests[0].headers, false)
 })
 
-const fail = async query => {
+const fail = query => {
   const req = { url: `/?${query}`, headers: { 'x-api-key': 'secret' } }
   return viewer(req, new http.ServerResponse(req)).then(
     () => assert.fail('expected the report to fail'),
