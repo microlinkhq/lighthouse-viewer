@@ -32,6 +32,11 @@ const view = async (t, reportUrl, headers) => {
   return { status: res.status, html: await res.text() }
 }
 
+test('Vercel is told to allow requiring got, an ES module', () => {
+  const { env } = require('../vercel.json')
+  assert.match(env.NODE_OPTIONS, /--experimental-require-module/)
+})
+
 test('shows the help without a report', async t => {
   const url = await listen(t, viewer)
   const res = await fetch(url)
