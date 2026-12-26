@@ -6,8 +6,6 @@ const { inspect } = require('node:util')
 const { once } = require('node:events')
 const http = require('node:http')
 
-const { RequestFilteringHttpAgent } = require('request-filtering-agent')
-
 const publicViewer = require('../src')
 
 const viewer = publicViewer.createViewer({ agent: {} })
@@ -188,17 +186,38 @@ test('an https report at a private address is refused without connecting', async
   assert.equal(connections.length, connectionsWithoutGuard)
 })
 
+const allowing = (...allowIPAddressList) =>
+  publicViewer.createViewer({
+    agent: publicViewer.createPublicOnlyAgent({ allowIPAddressList })
+  })
+
+test('reports from the same origin share one connection', async t => {
+  const { connections, port } = await countConnections(t)
+  const handler = allowing('127.0.0.1')
+
+  await render(handler, `http://127.0.0.1:${port}`)
+  await render(handler, `http://127.0.0.1:${port}`)
+
+  assert.equal(connections.length, 1)
+})
+
+for (const [protocol, agent] of Object.entries(
+  publicViewer.createPublicOnlyAgent()
+)) {
+  test(`${protocol} idle connections are kept as Node's own agent does`, () => {
+    const { options } = require(`node:${protocol}`).globalAgent
+    assert.equal(agent.options.keepAlive, options.keepAlive)
+    assert.equal(agent.options.timeout, options.timeout)
+  })
+}
+
 test('a redirect to a private address is refused without connecting', async t => {
   const { connections, port } = await countConnections(t)
   const redirect = await listen(t, (req, res) => {
     res.writeHead(302, { location: `http://[::1]:${port}` })
     res.end()
   })
-  const onlyRedirectAllowed = publicViewer.createViewer({
-    agent: {
-      http: new RequestFilteringHttpAgent({ allowIPAddressList: ['127.0.0.1'] })
-    }
-  })
+  const onlyRedirectAllowed = allowing('127.0.0.1')
 
   await render(viewer, redirect)
   assert.equal(connections.length, 1)

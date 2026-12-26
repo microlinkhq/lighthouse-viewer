@@ -3,7 +3,10 @@
 const toQuery = require('to-query')()
 const send = require('send-http')
 const path = require('path')
-const { globalHttpAgent, globalHttpsAgent } = require('request-filtering-agent')
+const {
+  RequestFilteringHttpAgent,
+  RequestFilteringHttpsAgent
+} = require('request-filtering-agent')
 const { default: got } = require('got')
 const get = require('dlv')
 const fs = require('fs')
@@ -27,7 +30,19 @@ const fs = require('fs')
   })
 })()
 
-const publicOnlyAgent = { http: globalHttpAgent, https: globalHttpsAgent }
+const IDLE_SOCKET_TIMEOUT = 5000
+
+const createPublicOnlyAgent = ({ allowIPAddressList } = {}) => {
+  const options = {
+    keepAlive: true,
+    timeout: IDLE_SOCKET_TIMEOUT,
+    allowIPAddressList
+  }
+  return {
+    http: new RequestFilteringHttpAgent(options),
+    https: new RequestFilteringHttpsAgent(options)
+  }
+}
 
 const rethrowWithoutRequest = ({ name, code, response }) => {
   throw Object.assign(new Error(`Report request failed: ${code}`), {
@@ -88,5 +103,6 @@ const createViewer = ({ agent }) => async (req, res) => {
   return send(res, 200, html)
 }
 
-module.exports = createViewer({ agent: publicOnlyAgent })
+module.exports = createViewer({ agent: createPublicOnlyAgent() })
 module.exports.createViewer = createViewer
+module.exports.createPublicOnlyAgent = createPublicOnlyAgent
