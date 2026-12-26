@@ -69,24 +69,45 @@ const fail = async query => {
 }
 
 const failures = [
-  ['a non 2xx response', 'ERR_NON_2XX_3XX_RESPONSE'],
-  ['a body that is not JSON', 'ERR_BODY_PARSE_FAILURE', 'not json'],
-  ['a URL without protocol', 'ERR_INVALID_URL', undefined, 'example.com'],
-  ['an unsupported protocol', 'ERR_UNSUPPORTED_PROTOCOL', undefined, 'ftp://x']
+  ['a non 2xx response', 'HTTPError', 'ERR_NON_2XX_3XX_RESPONSE', /code 404/],
+  [
+    'a body that is not JSON',
+    'ParseError',
+    'ERR_BODY_PARSE_FAILURE',
+    /not valid JSON/,
+    { body: 'not json' }
+  ],
+  [
+    'a URL without protocol',
+    'RequestError',
+    'ERR_INVALID_URL',
+    /Invalid URL/,
+    { reportUrl: 'example.com' }
+  ],
+  [
+    'an unsupported protocol',
+    'RequestError',
+    'ERR_UNSUPPORTED_PROTOCOL',
+    /Unsupported protocol/,
+    { reportUrl: 'ftp://x' }
+  ]
 ]
 
-for (const [name, code, body, reportUrl] of failures) {
-  test(`${name} does not expose the API key`, async t => {
+for (const [title, name, code, message, options = {}] of failures) {
+  test(`${title} does not expose the API key`, async t => {
     const upstream = await listen(t, (req, res) => {
-      res.statusCode = body ? 200 : 404
-      res.end(body || '{}')
+      res.statusCode = options.body ? 200 : 404
+      res.end(options.body || '{}')
     })
 
     const error = await fail(
-      new URLSearchParams({ url: reportUrl || upstream })
+      new URLSearchParams({ url: options.reportUrl || upstream })
     )
 
+    assert.equal(error.name, name)
     assert.equal(error.code, code)
+    assert.match(error.message, message)
+    assert.ok(error.stack.startsWith(`${name}: ${error.message}\n`))
     assert.equal(inspect(error, { depth: Infinity }).includes('secret'), false)
   })
 }
