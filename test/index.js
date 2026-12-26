@@ -60,19 +60,46 @@ test('renders a plain report without an API key', async t => {
   assert.equal('x-api-key' in requests[0].headers, false)
 })
 
-test('a failed report does not expose the API key', async t => {
-  const upstream = await listen(t, (req, res) => {
-    res.statusCode = 404
-    res.end('{}')
-  })
-  const req = {
-    url: `/?${new URLSearchParams({ url: upstream })}`,
-    headers: { 'x-api-key': 'secret' }
-  }
+const fail = async query => {
+  const req = { url: `/?${query}`, headers: { 'x-api-key': 'secret' } }
+  return viewer(req, new http.ServerResponse(req)).then(
+    () => assert.fail('expected the report to fail'),
+    error => error
+  )
+}
 
-  await assert.rejects(viewer(req, new http.ServerResponse(req)), error => {
-    assert.equal(error.code, 'ERR_NON_2XX_3XX_RESPONSE')
-    assert.equal(inspect(error).includes('secret'), false)
-    return true
+const failures = [
+  ['a non 2xx response', 'ERR_NON_2XX_3XX_RESPONSE'],
+  ['a body that is not JSON', 'ERR_BODY_PARSE_FAILURE', 'not json'],
+  ['a URL without protocol', 'ERR_INVALID_URL', undefined, 'example.com'],
+  ['an unsupported protocol', 'ERR_UNSUPPORTED_PROTOCOL', undefined, 'ftp://x']
+]
+
+for (const [name, code, body, reportUrl] of failures) {
+  test(`${name} does not expose the API key`, async t => {
+    const upstream = await listen(t, (req, res) => {
+      res.statusCode = body ? 200 : 404
+      res.end(body || '{}')
+    })
+
+    const error = await fail(
+      new URLSearchParams({ url: reportUrl || upstream })
+    )
+
+    assert.equal(error.code, code)
+    assert.equal(inspect(error, { depth: Infinity }).includes('secret'), false)
   })
+}
+
+test('the url query cannot set request options', async t => {
+  const requests = []
+  const upstream = await listen(t, (req, res) => {
+    requests.push(req)
+    res.end(JSON.stringify(report))
+  })
+
+  const error = await fail(new URLSearchParams({ 'url.prefixUrl': upstream }))
+
+  assert.equal(error.code, 'ERR_INVALID_URL')
+  assert.equal(requests.length, 0)
 })

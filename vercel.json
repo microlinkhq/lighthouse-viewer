@@ -8,8 +8,7 @@
   ],
   "env": {
     "NODE_ENV": "production",
-    "DEBUG": "lighthouse-viewer*",
-    "NODE_OPTIONS": "--experimental-require-module"
+    "DEBUG": "lighthouse-viewer*"
   },
   "routes": [
     {
