@@ -3,7 +3,7 @@
 const toQuery = require('to-query')()
 const send = require('send-http')
 const path = require('path')
-const got = require('got')
+const { default: got } = require('got')
 const get = require('dlv')
 const fs = require('fs')
 
@@ -25,6 +25,14 @@ const fs = require('fs')
     })
   })
 })()
+
+const rethrowWithoutRequest = ({ name, code, response }) => {
+  throw Object.assign(new Error(`Report request failed: ${code}`), {
+    name,
+    code,
+    statusCode: response?.statusCode
+  })
+}
 
 const generateReport = (...args) =>
   import('lighthouse').then(mod => mod.generateReport(...args))
@@ -64,9 +72,11 @@ module.exports = async (req, res) => {
   const { url } = toQuery(req.url)
   if (!url) return send(res, 200, help)
 
-  const json = await got(url, {
+  const json = await got(String(url), {
     headers: { 'x-api-key': req.headers['x-api-key'] }
-  }).json()
+  })
+    .json()
+    .catch(rethrowWithoutRequest)
 
   const data = get(json, 'data.insights.lighthouse') || json
   const html = await generateReport(data)
